@@ -2,8 +2,10 @@
 title: "Education Systems"
 author: Ananya Gubba, Diya Jindal, Anarghya Polisetti, Tanisha Relkuntwar
 date: 12/02/2026
-format: dashboard
-scrolling: true
+format:
+  dashboard:
+    scrolling: true
+    embed-resources: true
 ---
 <style>
 .navbar-title {
