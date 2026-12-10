@@ -64,7 +64,6 @@ Analyzed together, these two datasets connect national investments in education 
 
 :::
 ```{r}
-```{r}
 #| include: false
 library(tidyverse)
 library(plotly)
