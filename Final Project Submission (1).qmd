@@ -1,0 +1,296 @@
+---
+title: "Education Systems"
+author: Ananya Gubba, Diya Jindal, Anarghya Polisetti, Tanisha Relkuntwar
+date: 12/02/2026
+format: dashboard
+scrolling: true
+---
+<style>
+.navbar-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.navbar-author {
+  margin-left: 0 !important;
+  font-size: 0.85em;
+}
+.navbar-nav {
+  margin-left: 2rem !important;
+  margin-right: auto !important;
+}
+.navbar-nav .nav-link {
+  white-space: nowrap !important;
+  padding-left: 0.75rem !important;
+  padding-right: 0.75rem !important;
+}
+</style>
+
+# Overview
+
+![Teacher reading to students in a classroom](image.png){width=45% fig-align="center"}
+
+## Row
+
+::: {.card title="1.1: Topical Overview" fill=false}
+
+Public education represents one of the largest investments governments make in long-term economic growth and social mobility. Policymakers frequently debate whether increasing school funding directly translates into stronger student learning, or whether other factors, such as curriculum design, cultural norms, and socioeconomic conditions, play a larger role. The [World Bank](https://www.worldbank.org/ext/en/topic/education) has highlighted the importance of education in developing human capital and supporting economic growth. Because inadequate educational funding can be a critical barrier to achieving equitable learning outcomes, it is essential to understand how financial inputs affect academic performance across different national contexts. Our project investigates this relationship through three central questions:
+
+1. **To what extent do countries that invest more in education achieve higher PISA scores?**
+2. **To what extent can countries achieve high scores without high spending?**
+3. **To what extent has the link between investment and performance changed over time?**
+
+We answer these questions by combining two internationally recognized datasets. For the financial "input" side, we use World Bank World Development Indicators measuring total government expenditure on education as a percentage of GDP, originally compiled by the UNESCO Institute for Statistics (UIS). For the academic "outcome" side, we use mean student performance scores in mathematics, reading, and science from the OECD Programme for International Student Assessment (PISA), accessed via the DataHub PISA Dataset. Understanding whether higher national spending consistently yields stronger student achievement helps clarify how governments can allocate limited public budgets more effectively.
+
+When interpreting these datasets, several ethical questions and methodological limitations must be considered. First, the data lacks several important features that educational research links to student performance, including class size, instructional time, teacher quality, family income, and cultural attitudes toward schooling. Second, countries that do not participate in PISA are excluded, skewing the sample toward higher-income nations that can afford large-scale international assessments. Evaluated against human rights principles for data, individual privacy is protected because scores are published only as national averages, and transparency is supported by publicly available documentation about the datasets and their collection methods. However, fairness and non-discrimination are only partially addressed because low-income countries are underrepresented in our datasets. Overall, these datasets are valuable for comparing participating countries, but they cannot capture the full range of cultural and socioeconomic differences that influence educational outcomes, nor do they represent every student globally.
+
+:::
+
+## Row
+
+::: {.card title="1.2: Data Context" fill=false}
+
+Analyzed together, these two datasets connect national investments in education with educational outcomes in the form of standardized student achievement scores. By pairing government expenditure data with PISA assessment results, we can investigate our three central research questions and examine how effectively countries' financial investments in education translate into academic performance.
+
+#### **Dataset 1: Government Expenditure on Education (% of GDP)**
+* **Public Source & Documentation:** [World Bank — Government expenditure on education, total (% of GDP)](https://data.worldbank.org/indicator/SE.XPD.TOTL.GD.ZS)
+* **Creating Organization:** UNESCO Institute for Statistics (UIS), with the data published through the World Bank.
+* **Sample & Context:** This dataset measures total general government expenditure on education (current, capital, and transfers) expressed as a percentage of a country's Gross Domestic Product (GDP). The data is collected annually through official financial reports and national statistical sources, including information submitted by ministries of education and finance. The series covers the period from 1970 to 2025 and includes more than 200 countries and territories worldwide, providing a broad range of country-year observations, although the actual number of available records varies due to missing data. A major benefit of this sample is its broad global coverage and standardized macroeconomic definition, which enables consistent cross-country and longitudinal comparisons. However, a key shortcoming is that reporting frequency varies by nation, leaving missing years for many countries, and percentage-of-GDP figures do not reveal how funds are distributed across primary, secondary, or tertiary education.
+
+#### **Dataset 2: Mean PISA Student Assessment Scores**
+* **Public Source & Documentation:** [DataHub — PISA Education Performance](https://datahub.io/society-and-living-standards/pisa-education-performance)
+* **Creating Organization:** Organisation for Economic Co-operation and Development (OECD), with the summarized dataset hosted on DataHub and sourced through World Bank EdStats.
+* **Sample & Context:** This dataset records national mean scores in mathematics, reading, and science for 15-year-old students enrolled in school, based on standardized PISA assessments administered approximately every three years. Each row represents the average score for one participating country or economy, in one subject, during a particular assessment cycle. The dataset covers seven assessment cycles from 2000 to 2018, including 85 countries and economies and totaling 1,261 country-subject-year observations. Scores are standardized around an OECD average of approximately 500, with a standard deviation of approximately 100, allowing academic performance to be compared across participating countries. The primary strength of this sample is its rigorous standardized assessment methodology, which allows comparisons of student skills across different languages and national education systems. Its main limitation is that it only represents participating countries and students enrolled in school, excluding non-participating countries, many of which are lower-income, as well as young people outside the formal education system.
+
+:::
+```{r}
+```{r}
+#| include: false
+library(tidyverse)
+library(plotly)
+library(countrycode)
+
+# 1. Load datasets
+edu_money_df <- read_csv("educationMoney.csv", skip = 4)
+edu_scores_df <- read_csv("testScores.csv")
+
+# 2. Reshape World Bank spending data from wide years to long format
+edu_money_long_df <- edu_money_df |>
+  rename(
+    country_code = `Country Code`,
+    country_name = 1
+  ) |>
+  pivot_longer(
+    cols = matches("^[0-9]{4}$"),
+    names_to = "year",
+    names_transform = as.numeric,
+    values_to = "edu_spending_pct_gdp"
+  )
+
+# 3. Join PISA scores with government education spending
+joined_edu_df <- edu_scores_df |>
+  select(-any_of("country_name")) |>
+  left_join(
+    edu_money_long_df |>
+      select(country_code, country_name, year, edu_spending_pct_gdp),
+    by = c("country_code", "year")
+  )
+
+# 4. Question 1 data: One row per country & subject, averaging spending and scores (dropping 0% or NA spending)
+q1_df <- joined_edu_df |>
+  filter(!is.na(edu_spending_pct_gdp), !is.na(mean_score), edu_spending_pct_gdp > 0) |>
+  mutate(continent = countrycode(country_code, origin = "iso3c", destination = "continent")) |>
+  group_by(country_name, country_code, continent, subject) |>
+  summarize(
+    avg_spending = mean(edu_spending_pct_gdp, na.rm = TRUE),
+    avg_score = mean(mean_score, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# 5. Question 1 summary statistics: Correlation (r), linear slope, and score gap per subject
+q1_stats <- q1_df |>
+  group_by(subject) |>
+  summarize(
+    correlation_r = round(cor(avg_spending, avg_score, use = "complete.obs"), 3),
+    slope_pts_per_pct_gdp = round(coef(lm(avg_score ~ avg_spending))[2], 2),
+    score_gap = round(max(avg_score) - min(avg_score), 1),
+    .groups = "drop"
+  )
+
+# 6. Question 2 data: One row per country, sorted into 4 groups using case_when()
+q2_df <- q1_df |>
+  group_by(country_name, country_code, continent) |>
+  summarize(
+    overall_spending = mean(avg_spending, na.rm = TRUE),
+    overall_score = mean(avg_score, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  mutate(
+    spending_score_group = case_when(
+      overall_spending >= median(overall_spending) & overall_score >= median(overall_score) ~ "High spend / high score",
+      overall_spending < median(overall_spending)  & overall_score >= median(overall_score) ~ "Low spend / high score",
+      overall_spending >= median(overall_spending) & overall_score < median(overall_score)  ~ "High spend / low score",
+      overall_spending < median(overall_spending)  & overall_score < median(overall_score)  ~ "Low spend / low score"
+    )
+  )
+
+# 7. Question 2 bar chart counts & country hover list
+q2_counts <- q2_df |>
+  group_by(spending_score_group) |>
+  summarize(
+    country_count = n(),
+    countries = paste(sort(country_name), collapse = ", "),
+    .groups = "drop"
+  )
+
+# 8. Question 3 data: Yearly correlation (r) between spending and PISA score per subject
+q3_df <- joined_edu_df |>
+  filter(!is.na(edu_spending_pct_gdp), !is.na(mean_score), edu_spending_pct_gdp > 0) |>
+  group_by(year, subject) |>
+  summarize(
+    r = cor(edu_spending_pct_gdp, mean_score, use = "complete.obs"),
+    n_countries = n_distinct(country_code),
+    .groups = "drop"
+  )
+
+# 9. Verification object for Singapore ("SGP") data availability
+sgp_check <- joined_edu_df |>
+  filter(country_code == "SGP") |>
+  select(country_name, year, subject, mean_score, edu_spending_pct_gdp)
+```
+
+# Question 1
+
+## Column
+
+::: {.card title="Question 1: To what extent do countries that invest more in education achieve higher PISA scores?" fill=false}
+
+```{r}
+#| fig-height: 5
+p1 <- ggplot(q1_df, aes(x = avg_spending, y = avg_score, color = continent, text = country_name)) +
+  geom_point(alpha = 0.85, size = 2.2) +
+  geom_smooth(aes(group = subject), method = "lm", se = FALSE, color = "black", linewidth = 0.9) +
+  facet_wrap(~ subject) +
+  labs(
+    title = "Education Spending vs. PISA Score by Subject",
+    x = "Average Education Spending (% of GDP)",
+    y = "Average PISA Score",
+    color = "Continent"
+  ) +
+  theme_minimal()
+
+ggplotly(p1)
+```
+```{r}
+q1_stats |>
+  rename(
+    Subject = subject,
+    `Correlation (r)` = correlation_r,
+    `Slope (PISA pts per +1% GDP)` = slope_pts_per_pct_gdp,
+    `Max–Min Score Gap` = score_gap
+  ) |>
+  knitr::kable()
+```
+
+Data Preparation & Novel Tool (Summary Statistics): To compare countries fairly without letting nations that tested in more PISA cycles count extra, we used filter(), group_by(), and summarize() to average each country's education spending (% of GDP) and PISA score per subject (dropping 0% or missing spending records). To quantify the trend lines shown in the scatterplot, we calculated two summary statistics not covered in class: Pearson's correlation coefficient ($r$), which measures how consistently spending and scores move together on a scale from $-1$ to $+1$, and the ordinary least squares linear slope, which estimates how many PISA points scores increase per additional 1% of GDP spent.Analysis & Insights: Across mathematics, reading, and science, the faceted scatterplot shows a slight upward trend, indicating that higher-spending countries tend to achieve modestly higher PISA scores on average. However, the correlation coefficients and linear slopes are relatively small compared to the wide score gap separating the highest- and lowest-scoring nations. This visualization demonstrates that while public investment provides a positive baseline, spending as a share of GDP alone explains only a limited portion of student achievement differences across education systems.
+:::
+
+# Question 2
+## Column
+::: {.card title="Question 2: To what extent can countries achieve high scores without high spending?" fill=false}
+
+```{r}
+#| fig-height: 4.5
+p2 <- ggplot(q2_counts, aes(
+  x = spending_score_group,
+  y = country_count,
+  fill = spending_score_group,
+  text = paste0("Count: ", country_count, "<br>Countries: ", countries)
+)) +
+  geom_col(width = 0.65) +
+  labs(
+    title = "Number of Countries by Spending & PISA Score Group",
+    x = "Spending vs. Performance Group",
+    y = "Number of Countries",
+    fill = "Group"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+ggplotly(p2, tooltip = "text")
+```
+
+Intermediate Tool Justification (Conditional Transformation): To evaluate whether high academic performance requires above-average spending, we averaged each country's spending and scores across subjects and used case_when() to classify every country into four mutually exclusive groups relative to the sample medians. We needed case_when() to assign four distinct category labels cleanly based on combined logical conditions; while nested ifelse() statements could serve as an alternative without case_when(), nested ifelse() logic is harder to read and more prone to syntax errors.
+
+Analysis & Insights: The bar chart shows how countries distribute across all four quadrants, revealing that a substantial group of systems falls into the Low spend / high score category alongside High spend / low score systems (hovering over each bar displays the exact countries in each group, including standout high-efficiency performers such as Singapore). This directly answers Question 2 by proving that countries can achieve top-tier PISA scores without high GDP spending, supporting the argument that curriculum structure, instructional quality, and cultural factors play major roles alongside funding.
+
+:::
+
+
+# Question 3
+## Column
+::: {.card title="Question 3: To what extent has the link between investment and performance changed over time?" fill=false}
+
+```{r}
+#| fig-height: 4.5
+p3_line <- ggplot(q3_df, aes(x = year, y = r, color = subject, group = subject)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2.5) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
+  labs(
+    title = "Correlation (r) Between Spending & PISA Score Over Time",
+    x = "PISA Assessment Year",
+    y = "Correlation Coefficient (r)",
+    color = "Subject"
+  ) +
+  theme_minimal()
+
+ggplotly(p3_line)
+```
+
+Data Preparation & Longitudinal Approach: Rather than treating the relationship between education budgets and test outcomes as fixed, we grouped our joined dataset by year and subject using group_by() and summarize() to compute the within-cycle Pearson correlation ($r$) for every PISA testing year. Plotting these yearly correlations as a color-coded line graph allows us to track whether national spending has become a stronger or weaker predictor of student performance across successive assessment cycles.Analysis & Insights: The line graph demonstrates that the correlation between education spending (% of GDP) and PISA scores fluctuates across assessment years rather than following a constant trajectory. Taken together with Questions 1 and 2, these longitudinal shifts reinforce that financial investment alone does not guarantee consistent test performance. Non-financial factors such as class size, instructional time, teacher preparation, and cultural attitudes toward education likely explain much of the remaining variation across systems.
+:::
+
+# Coding Notes
+
+## Column
+
+::: {.card title="Tools & Syntax Used Beyond Class" fill=false}
+
+Below is a summary of the functions and Quarto dashboard syntax used in our report that were not covered in class:
+
+* **`countrycode::countrycode()`**
+  * **Problem Solved:** Our raw datasets contained 3-letter ISO country codes (`country_code`) and country names, but no continent variable to color-code regional patterns in Question 1. Manually writing conditional rules for over 80 countries would have been error-prone and impractical with basic wrangling tools.
+  * **How We Learned It:** We read the `countrycode` CRAN package vignette and used `origin = "iso3c"` with `destination = "continent"` to map ISO codes automatically.
+
+* **`stats::coef()` & `stats::lm()`**
+  * **Problem Solved:** While `geom_smooth(method = "lm")` draws a trend line visually, we needed to extract the exact numeric slope (PISA points gained per 1% increase in GDP spending) into a summary table, which `dplyr::summarize()` alone cannot compute without fitting a linear model object.
+  * **How We Learned It:** We reviewed R's built-in `lm()` help documentation (`?lm`) and practiced indexing the second coefficient (`coef(lm(y ~ x))[2]`) inside `summarize()`.
+
+* **Quarto Dashboard Layout Syntax (`format: dashboard`, `scrolling: true`, `::: {.card}`, and `fill=false`)**
+  * **Problem Solved:** Standard R Markdown documents render sequentially without multi-tab navigation or structured visual containers, and default Quarto dashboards compress multiple sections into a single screen height.
+  * **How We Learned It:** We referenced the Quarto Dashboards guide (`quarto.org/docs/dashboards/`) to configure scrollable pages (`scrolling: true`) and tight-fitting content cards (`fill=false`).
+  
+* **Custom HTML/CSS Styling (`<style>` with `.navbar-title`, `.navbar-author`, and `.navbar-nav`)**
+  * **Problem Solved:** By default, Quarto dashboards display author names on the same horizontal line as the title and wrap multi-word tab labels onto two lines when the header gets crowded. Standard YAML options and R tools practiced in class cannot adjust flexbox alignment or text wrapping inside the navigation bar.
+  * **How We Learned It:** We inspected the rendered dashboard HTML structure using browser developer tools and referenced CSS Flexbox (`flex-direction: column`) and `white-space: nowrap` documentation to stack the authors cleanly beneath the title and keep tab labels on a single line.
+
+:::
+
+# Conclusion
+
+## Column
+
+::: {.card title="Summary Takeaways" fill=false}
+
+Three takeaways from this project were that European countries tended to have higher scores no matter their spending, there were two dips in correlation between spending and PISA scores and lastly, there are many things that effect scores including the GDP’s overall budget that we should take into account. Our first graph compares education and spending by subject throughout different continents. All the blue dots represent countries in Europe, from here we can see that no matter the average percent of the GDP spent on education European countries tended to score above 450. The second takeaway is related to the correlation between spending and PISA scores over time graph. There are two noticeable dips for all subjects in 2006 and 2015. This means that the correlation between spending and PISA scores dropped in 2006 and 2015. There are a couple reasons from the 2006 dip, the US scores were invalidated due to a printing error and science became the bigger focus in testing likely effecting the scores and correlation as well. In 2015 testing was moved paper-based testing to online testing this reduced PISA scores in many countries as well as effecting the correlation between spending and test results. Lastly, many countries have different GDP budgets an its important to remember that we are comparing countries based on the percent of that budget they are spending and not how much they are spending when interpreting this data. This is especially true in Europe that probably has a higher GDP budget compared to other countries thus resulting in their higher test scores.
+
+Our big question was whether the percent of GDP spent affected PISA scores. Overall, higher percentage spent often resulted in higher scores. Our first graph shows there is a positive line of correlation proving that there is a positive relationship between percent spent and scores. However, I think the correlation we found may not be fully accurate when predicting the true correlation because we are comparing present of GDP spent and not the actual values of money spent. In the future it would be a good idea to incorporate GDP total budgets and the effects of the actual value of money spent on education to PISA scores.
+
+
+#### **References**
+Schneider, M. (2007, December 4). NCES statement on PISA 2006. National Center for Education Statistics (NCES). https://nces.ed.gov/whatsnew/commissioner/remarks2007/12_4_2007.asp
+
+Commissioner’s remarks - NCES statement on PISA 2015 results - december 6, 2016. (2015). Ed.Gov. https://nces.ed.gov/whatsnew/commissioner/remarks2016/12_06_2016.asp
+
+:::
